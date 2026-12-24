@@ -151,16 +151,31 @@ def razbor() -> list[str]:
     return [slide(SUN[1], "Разберу ваш сайт бесплатно", "Пришлите адрес в Direct, отвечу списком правок", art)]
 
 
-# id → рисунки. None: пост уже вышел, его картинку не трогаем.
+def rost() -> list[str]:
+    data = (("фев", 15), ("мар", 15), ("апр", 34), ("май", 35), ("июн", 72), ("июл", 100),
+            ("авг", 98), ("сен", 181), ("окт", 296), ("ноя", 374))
+    k, base = 1.62, 1258
+    art = trail("M-20 1130 C 330 1130, 560 1010, 690 830 S 760 700, 800 640")
+    art += bars(80, base, 68, [round(v * k) for _, v in data], [DEEP] * 9 + [CORAL])
+    for i, (month, v) in enumerate(data):
+        x = 80 + i * 90 + 34
+        art += text(x + 8, base - v * k - 32, str(v), 30, INK, "middle", "O", 700)
+        art += text(x, base + 44, month, 28, INK, "middle", "O", 600)
+    return [slide(TEAL[1], "С 15 до 374 переходов в месяц", "ОнлайнПатент: сайт и SEO с нуля, 2026 год",
+                  art + plane(850, 566, 1.9, -52))]
+
+
+# id → рисунки, в порядке выхода. В профиле последний пост стоит первым.
+# None: пост уже вышел, его картинку не трогаем.
 POSTS = {
-    "onlinepatent-rost": None,
-    "ceny": ceny,
-    "proverka-sajta": proverka,
-    "muzstore-seo": muzstore,
-    "reklama-ili-seo": reklama,
-    "sajt-k-letu": leto,
     "cena-v-spiske": cena,
+    "reklama-ili-seo": reklama,
     "seo-razovo": seo,
+    "sajt-k-letu": leto,
+    "muzstore-seo": muzstore,
+    "proverka-sajta": proverka,
+    "ceny": ceny,
+    "onlinepatent-rost-2": rost,
     "besplatnyj-razbor": razbor,
 }
 
