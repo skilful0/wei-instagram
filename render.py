@@ -1,232 +1,205 @@
-"""Картинки и подписи для Instagram: python3 render.py.
+"""Картинки, posts.json и галерея в README: python3 render.py
 
-Бот wei-ig-bot берёт их прямо из этого репозитория. id опубликованного поста не менять:
-по нему бот помнит, что уже вышло. Новые посты добавлять в конец списка POSTS.
+id вышедшего поста не менять: по нему бот помнит, что уже опубликовано.
+Новые посты добавлять в конец POSTS, подписи — в captions.json.
 """
 
 import json
 import re
 from pathlib import Path
 
+from art import *  # noqa: F403
 from playwright.sync_api import sync_playwright
 
-ROOT = OUT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent
 FONTS = (ROOT / "assets/fonts").as_uri()
-MARK = (ROOT / "assets/wei-mark.svg").as_uri()
-
-INK, SNOW, PAGE, COBALT, SIGNAL = "#13212e", "#ffffff", "#eef2f6", "#2a47e6", "#f3c847"
-LINK = "\n\nНапишите в Direct или через weistudio.dev, ссылка в профиле."
 
 CSS = f"""
 @font-face{{font-family:U;src:url({FONTS}/unbounded-cyrillic-wght-normal.woff2);font-weight:200 900;unicode-range:U+0400-04FF,U+2116}}
-@font-face{{font-family:U;src:url({FONTS}/unbounded-latin-wght-normal.woff2);font-weight:200 900;unicode-range:U+0000-00FF,U+2000-206F,U+2190-2193}}
+@font-face{{font-family:U;src:url({FONTS}/unbounded-latin-wght-normal.woff2);font-weight:200 900;unicode-range:U+0000-00FF,U+2000-206F}}
 @font-face{{font-family:O;src:url({FONTS}/onest-cyrillic-wght-normal.woff2);font-weight:100 900;unicode-range:U+0400-04FF,U+2116}}
 @font-face{{font-family:O;src:url({FONTS}/onest-latin-wght-normal.woff2);font-weight:100 900;unicode-range:U+0000-00FF,U+2000-206F}}
 *{{box-sizing:border-box;margin:0}}
-body{{width:1080px;height:1350px;padding:96px 92px 84px;display:flex;flex-direction:column;font:500 40px/1.35 O,sans-serif;overflow:hidden}}
-h1{{font:700 76px/1.14 U,sans-serif;letter-spacing:-.02em;text-wrap:balance}}
-.big{{font:700 136px/1.05 U,sans-serif;letter-spacing:-.04em;white-space:nowrap}}
-p{{margin-top:36px;max-width:860px;text-wrap:pretty}}
-.fill{{flex:1;min-height:0;margin:52px 0 48px;display:flex;flex-direction:column}}
-.end{{justify-content:flex-end}} .mid{{justify-content:center}}
-footer{{display:flex;align-items:center;gap:18px;font:600 32px/1 O,sans-serif}}
-footer b{{width:62px;height:62px;border-radius:50%;background:#fff url({MARK}) center/40px no-repeat}}
-footer i{{margin-left:auto;font-style:normal;font-weight:500}}
-.row{{display:flex;justify-content:space-between;align-items:baseline;gap:32px;padding:30px 0;border-top:2px solid currentColor;font-size:42px}}
-.row strong{{font:700 42px/1.2 U,sans-serif;white-space:nowrap}}
-li{{padding-left:0;list-style:none;display:flex;gap:28px;margin-top:30px;font-size:42px;line-height:1.3}}
-li:before{{content:"";flex:none;width:22px;height:22px;border-radius:50%;background:var(--dot);margin-top:17px}}
-.bars{{flex:1;display:flex;align-items:stretch;gap:16px}}
-.bars div{{flex:1;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:28px}}
-.bars span{{background:{SIGNAL};border-radius:10px 10px 0 0;margin:10px 0 14px}}
-.shot{{width:896px;border-radius:22px;display:block;box-shadow:0 0 0 2px #2a3a52}}
-.two{{display:grid;grid-template-columns:1fr 1fr;gap:36px}}
-.two>div{{border-radius:30px;padding:44px 40px;font-size:36px;line-height:1.35}}
-.two h2{{font:700 50px/1.1 U,sans-serif;margin-bottom:26px}}
+body{{width:1080px;height:1350px;position:relative;overflow:hidden;font:500 40px/1.35 O,sans-serif}}
+svg{{position:absolute;inset:0}}
+main{{position:relative;padding:68px 80px}}
+header{{display:flex;justify-content:space-between;font:600 30px/1 O,sans-serif}}
+h1{{font:700 var(--h,78px)/1.12 U,sans-serif;letter-spacing:-.02em;margin-top:58px;text-wrap:balance}}
+p{{margin-top:26px;max-width:var(--w,860px);text-wrap:pretty}}
 """
 
-GROWTH = [("фев", 15), ("мар", 15), ("апр", 34), ("май", 35), ("июн", 72), ("июл", 100),
-          ("авг", 98), ("сен", 181), ("окт", 296), ("ноя", 374)]
-BARS = '<div class="bars">' + "".join(
-    f'<div>{v}<span style="height:{v / 374 * 82:.1f}%"></span>{m}</div>' for m, v in GROWTH
-) + "</div>"
+
+def slide(bg: str, title: str, sub: str, art: str, dark: bool = False, h: int = 78,
+          right: str = "weistudio.dev", w: int = 860) -> str:
+    color = WHITE if dark else INK
+    sub = f"<p>{sub}</p>" if sub else ""
+    return (f'<body style="background:{bg};color:{color};--h:{h}px;--w:{w}px">'
+            f'<svg viewBox="0 0 1080 1350">{art}</svg><main><header><span>Wei Studio</span>'
+            f"<span>{right}</span></header><h1>{title}</h1>{sub}</main>")
 
 
-def rows(*items: tuple[str, str]) -> str:
-    return "".join(f'<div class="row">{a}<strong>{b}</strong></div>' for a, b in items)
+def bars(x: float, y: float, w: float, values: list[int], tones: list) -> str:
+    out = ""
+    for i, v in enumerate(values):
+        left, d = x + i * (w + 22), 16
+        out += poly(tones[i][1], (left, y - v), (left + w, y - v), (left + w, y), (left, y))
+        out += poly(tones[i][2], (left + w, y - v), (left + w + d, y - v - d), (left + w + d, y), (left + w, y))
+        out += poly(tones[i][0], (left, y - v), (left + d, y - v - d), (left + w + d, y - v - d), (left + w, y - v))
+    return out
 
 
-def bullets(*items: str) -> str:
-    return "<ul style='padding:0'>" + "".join(f"<li><div>{i}</div></li>" for i in items) + "</ul>"
+def lines(x: float, y: float, widths: list[int], color: str = "#9fb0c0") -> str:
+    return "".join(f'<rect x="{x}" y="{y + i * 36}" width="{w}" height="14" rx="7" fill="{color}"/>'
+                   for i, w in enumerate(widths))
 
 
-def shot(path: str) -> str:
-    return f'<img class="shot" src="{(ROOT / "assets" / path).as_uri()}">'
+def ceny() -> list[str]:
+    rows = (("Новый дизайн сайта", "от 45 000", CORAL, 900), ("Лендинг", "от 30 000", TEAL, 720),
+            ("Настройка SEO", "20 000", PLUM, 610), ("Настройка Google Ads", "15 000", DEEP, 550))
+    art = trail("M700 1290 C 960 1270, 1010 1130, 890 1040") + plane(878, 1026, 1.5, -128)
+    for i, (name, price, tone, width) in enumerate(rows):
+        art += ribbon(540 + i * 182, width, 158, tone, name, price, INK if tone is TEAL else WHITE)
+    return [slide(PAPER, "Сколько стоит сайт и реклама", "Цены в сомах, оплата один раз", art)]
 
 
-def tip(n: int, title: str, text: str) -> tuple[str, str]:
-    return (SNOW if n % 2 else PAGE,
-            f'<div class="big" style="color:{COBALT}">{n}</div><div class="fill end">'
-            f"<h1>{title}</h1><p>{text}</p></div>")
+def proverka() -> list[str]:
+    ring = f'<circle cx="186" cy="330" r="92" fill="{TEAL[1]}"/>' + poly(TEAL[0], (120, 266), (252, 266), (186, 330))
+    cover = (trail("M-20 1230 C 120 1210, 150 1000, 330 940", WHITE)
+             + trail("M430 900 C 560 830, 800 800, 1100 560", WHITE) + g(phone(
+        poly(CORAL[1], (0, 0), (372, 0), (372, 220), (0, 220)) + poly(CORAL[0], (0, 0), (372, 0), (0, 200))
+        + lines(50, 270, [250, 190, 230]) + f'<rect x="50" y="420" width="270" height="86" rx="43" fill="{TEAL[1]}"/>'
+        + lines(50, 560, [210, 260])), 500, 640, 1.18, 9)
+        + plane(450, 892, 1.9, -24, wing=WHITE))
+    one = (trail("M-20 560 C 60 640, 120 760, 230 800")
+           + trail("M400 900 C 380 1010, 420 1180, 560 1216 S 900 1190, 1100 1000") + g(phone(ring
+        + text(186, 366, "?", 104, WHITE, "middle") + lines(76, 480, [220, 160])
+        + f'<rect x="56" y="570" width="260" height="70" rx="35" fill="{CORAL[1]}"/>'), 430, 640, 1.1, -7)
+        + plane(420, 858, 1.7, 38))
+    two = (trail("M-20 1000 C 100 860, 200 780, 330 790") + g(tag("5 000", SUN, size=68), 290, 690, 1.7, 11)
+           + trail("M920 1180 C 990 1190, 1040 1170, 1100 1120") + plane(270, 806, 1.4, 14))
+    three = (trail("M-20 1120 C 60 1060, 80 960, 60 860") + g(bubble(CORAL, "RU"), 90, 610, 1.12, -4)
+             + g(bubble(DEEP, "EN", flip=True), 500, 930, 1.12, 4) + trail("M640 720 C 780 640, 920 640, 1100 760") + plane(800, 672, 1.6, 6))
+    four = (trail("M-20 760 C 40 800, 90 840, 150 900") + g(calendar("2023"), 270, 690, 1.08, -5)
+            + trail("M880 960 C 960 930, 1020 960, 1100 1040") + plane(196, 944, 1.4, 44))
+    five = (trail("M-20 1040 C 60 1140, 130 1200, 240 1170") + g(stopwatch(), 260, 610, 1.12, 5)
+            + trail("M860 760 C 940 700, 1010 700, 1100 740") + plane(1010, 706, 1.5, 4))
+    last = (trail("M-20 740 C 140 800, 180 900, 330 860 S 600 640, 780 700", WHITE) + plane(840, 728, 3.6, 22, True)
+            + mountain(-120, 1360, 700, 300, DEEP, False) + mountain(380, 1360, 860, 390, TEAL, False))
+    tips = [(WHITE, "1. Нажмите на свой номер", "Должен открыться ваш чат, а не чужой или старый номер", one),
+            (PAPER, "2. Найдите цену", "Если её нет в списке услуг, часть людей уйдёт туда, где она есть", two),
+            (WHITE, "3. Сравните языки", "Цены и условия на русском и английском должны совпадать", three),
+            (PAPER, "4. Поищите старые даты", "Прошлый год в заголовке выглядит так, будто вы закрылись", four),
+            (WHITE, "5. Оставьте заявку", "Сами, как клиент. Через сколько минут вы её увидели?", five)]
+    return ([slide(CORAL[1], "Проверьте свой сайт за 10 минут", "Пять мест, где теряются заявки", cover, True, 84, "Листайте")]
+            + [slide(bg, t, s, a, h=70) for bg, t, s, a in tips]
+            + [slide(INK, "Нет времени проверять?", "Пришлите адрес сайта в Direct. Посмотрю бесплатно и отвечу списком, что исправить", last, True)])
 
 
-# id, [(фон, содержимое)], подпись
-POSTS = [
-    ("onlinepatent-rost", [(INK,
-        '<div class="big">15 → 374</div><p>перехода из Google в месяц. Сайт и SEO с нуля, '
-        f'февраль–ноябрь 2026 года.</p><div class="fill">{BARS}</div>')],
-     "С 15 до 374 переходов из Google в месяц.\n\n"
-     "Это сайт ОнлайнПатент, регистрация товарных знаков в Кыргызстане. В феврале 2026 года он "
-     "только появился в поиске. Сайт и SEO я сделал с нуля.\n\n"
-     "Первые месяцы на графике почти ровные. Так бывает у нового сайта: Google сначала "
-     "присматривается, рост приходит позже. Поэтому SEO стоит начинать до того, как заявки "
-     "срочно понадобились.\n\nХотите узнать, что мешает вашему сайту? Пришлите адрес в Direct, "
-     "посмотрю бесплатно.\n\n#seoбишкек #продвижениесайтов #бишкек"),
+def muzstore() -> list[str]:
+    search = ('<rect x="80" y="560" width="920" height="116" rx="58" fill="#fff"/>'
+              f'<circle cx="146" cy="612" r="20" fill="none" stroke="{INK}" stroke-width="8"/>'
+              f'<path d="M161 627l18 18" stroke="{INK}" stroke-width="9" stroke-linecap="round"/>'
+              + text(206, 632, "музыкальный магазин бишкек", 42, INK, font="O", weight=500))
+    result = g(window(560, 330, bar=DEEP[0], body=text(40, 138, "MUZSTORE", 46, CORAL[1]) + lines(42, 178, [420, 340, 380])), 80, 770, 1, -3)
+    art = (search + trail("M-20 1270 C 160 1300, 420 1290, 560 1190", WHITE) + result
+           + g(guitar(), 800, 712, 0.66, 16) + plane(610, 1168, 1.5, -38, True))
+    return [slide(INK, "Первая страница Google за месяц", "MUZSTORE, ноябрь–декабрь 2026 года", art, True, 74)]
 
-    ("ceny", [(SNOW,
-        '<h1>Сколько стоит сайт и реклама</h1><div class="fill end">' + rows(
-            ("Лендинг", "от 30 000"), ("Новый дизайн сайта", "от 45 000"),
-            ("Настройка SEO", "20 000"), ("Настройка Google Ads", "15 000"))
-        + "<p>Цены в сомах, оплата один раз.</p></div>")],
-     "Цены без «напишите, рассчитаем».\n\n"
-     "Лендинг: от 30 000 сом.\nНовый дизайн сайта: от 45 000 сом, 2–3 недели.\n"
-     "Настройка SEO: 20 000 сом, сайт до 20 страниц, 7–10 дней.\n"
-     "Настройка Google Ads: 15 000 сом, 3–5 дней. Бюджет на рекламу вы платите сами "
-     "напрямую Google.\n\nОплата разовая. Продолжать ли дальше, решаете вы."
-     + LINK + "\n\n#созданиесайтов #сайтбишкек #бишкек"),
 
-    ("proverka-sajta", [
-        (COBALT, '<div class="fill end"><h1 style="font-size:92px">Проверьте свой сайт за '
-                 "10 минут</h1><p>Пять мест, где теряются заявки. Нужен только телефон.</p></div>"),
-        tip(1, "Нажмите на свой номер", "И на кнопку WhatsApp. Должен открыться ваш чат, "
-            "а не чужой или старый номер."),
-        tip(2, "Найдите цену", "Если её нет в списке услуг, часть людей уйдёт туда, "
-            "где она есть."),
-        tip(3, "Сравните языки", "Цены и условия на русской и английской версии должны "
-            "совпадать."),
-        tip(4, "Поищите старые даты", "Прошлый год в заголовке и старые новости выглядят так, "
-            "будто вы закрылись."),
-        tip(5, "Оставьте заявку", "Сами, как клиент. Засеките, через сколько минут вы её "
-            "увидели."),
-        (INK, '<div class="fill end"><h1>Нет времени проверять?</h1><p>Пришлите адрес сайта '
-              "в Direct. Посмотрю бесплатно и отвечу списком, что исправить.</p></div>")],
-     "Откройте свой сайт с телефона и пройдите пять шагов.\n\n"
-     "1. Нажмите на номер и на кнопку WhatsApp.\n2. Найдите цену.\n"
-     "3. Сравните русскую и английскую версии.\n4. Поищите старые даты.\n"
-     "5. Оставьте заявку и засеките время.\n\nОшибки в этих местах обычные, и исправляются они "
-     "быстро. Но пока их никто не заметил, клиент просто уходит и ничего вам не говорит.\n\n"
-     "Сохраните, чтобы проверить вечером. Или пришлите адрес в Direct, посмотрю бесплатно.\n\n"
-     "#бизнесбишкек #сайтдлябизнеса #бишкек"),
+def reklama() -> list[str]:
+    art = (poly(CORAL[1], (0, 520), (560, 520), (520, 1350), (0, 1350)) + poly(CORAL[2], (0, 1130), (532, 1130), (520, 1350), (0, 1350))
+           + poly(TEAL[1], (560, 520), (1080, 520), (1080, 1350), (520, 1350)) + poly(TEAL[2], (532, 1130), (1080, 1130), (1080, 1350), (520, 1350))
+           + g(rocket(), 150, 552, 1.0, 8) + g(tree(), 634, 545, 0.98)
+           + plane(1010, 640, 1.1, -14, True)
+           + text(80, 1206, "Реклама", 48, WHITE) + text(80, 1258, "Заявки через дни,", 33, WHITE, font="O", weight=500) + text(80, 1300, "но пока вы платите", 33, WHITE, font="O", weight=500)
+           + text(590, 1206, "SEO", 48, WHITE) + text(590, 1258, "Растёт месяцами,", 33, WHITE, font="O", weight=500) + text(590, 1300, "за клики не платите", 33, WHITE, font="O", weight=500))
+    return [slide(PAPER, "Реклама в Google или SEO?", "Зависит от того, когда вам нужны заявки", art)]
 
-    ("muzstore-seo", [(INK,
-        '<h1>Первая страница Google за месяц</h1><p>MUZSTORE по запросу «музыкальный магазин '
-        f'бишкек», ноябрь–декабрь 2026 года.</p><div class="fill end">{shot("muzstore.jpg")}'
-        "</div>")],
-     "Новый сайт MUZSTORE вышел на первую страницу Google за месяц по запросу «музыкальный "
-     "магазин бишкек».\n\nДо этого на домене висела заглушка. За первые четыре недели из Google "
-     "пришли 264 перехода.\n\nЧто сделал:\n— отдельную страницу под каждый раздел, бренд и товар;\n"
-     "— гайды для покупателей: синтезатор или цифровое пианино, как выбрать укулеле.\n\n"
-     "Честно: часть переходов — от тех, кто искал магазин по названию. И так быстро бывает не "
-     "всегда, это зависит от конкуренции в нише." + LINK + "\n\n#seoбишкек #интернетмагазин #бишкек"),
 
-    ("reklama-ili-seo", [(SIGNAL,
-        '<h1>Реклама в Google или SEO?</h1><div class="fill mid"><div class="two">'
-        f'<div style="background:{INK};color:#fff"><h2>Ads</h2>Заявки нужны сейчас<br><br>'
-        "Платите за каждый клик<br><br>Выключили — переходы закончились</div>"
-        f'<div style="background:#fff"><h2>SEO</h2>Есть несколько месяцев<br><br>'
-        "За клики не платите<br><br>Копится со временем</div></div></div>")],
-     "Реклама или SEO? Зависит от того, когда вам нужны заявки.\n\n"
-     "Реклама в Google начинает показываться через несколько дней. Но работает, только пока вы "
-     "платите.\n\nSEO набирает силу месяцами, зато за переходы из поиска платить не нужно.\n\n"
-     "Если клиенты нужны уже сейчас, начните с рекламы, а SEO делайте параллельно. Если бюджет "
-     "маленький и время есть, начните с SEO.\n\nНапишите в Direct, чем занимаетесь и в каком "
-     "городе. Бесплатно посчитаю, сколько стоит клик в вашей нише.\n\n"
-     "#googleads #рекламабишкек #бишкек"),
+def leto() -> list[str]:
+    def month(x: float, y: float, name: str, color: str = INK, anchor: str = "start") -> str:
+        dx = 28 if anchor == "start" else -28
+        return f'<circle cx="{x}" cy="{y}" r="13" fill="{CORAL[1]}" stroke="#fff" stroke-width="6"/>' + text(x + dx, y + 13, name, 36, color, anchor)
+    art = (sun(935, 590, 105) + mountain(480, 1200, 760, 350, PLUM) + mountain(-150, 1200, 880, 560, DEEP)
+           + poly(TEAL[1], (0, 1170), (1080, 1170), (1080, 1350), (0, 1350)) + poly(TEAL[0], (0, 1170), (1080, 1170), (420, 1236))
+           + poly(TEAL[2], (0, 1350), (1080, 1350), (1080, 1240), (560, 1296))
+           + trail("M330 1284 C 390 1276, 430 1262, 470 1236 S 590 1090, 640 1010 S 720 860, 752 800", WHITE)
+           + month(120, 1288, "январь", WHITE) + month(470, 1236, "февраль", WHITE) + month(640, 1010, "весна", WHITE)
+           + plane(812, 706, 1.7, -57))
+    return [slide("#d8ecf0", "Сайт к лету готовят зимой", "Туристы выбирают тур и машину ещё до прилёта", art)]
 
-    ("sajt-k-letu", [(PAGE,
-        '<h1>Сайт к лету готовят зимой</h1><p>Туристы выбирают тур и машину ещё до прилёта.</p>'
-        '<div class="fill end">' + rows(
-            ("Сайт и цены", "январь"), ("Google его изучает", "февраль"),
-            ("Туристы сравнивают", "весна"), ("Сезон", "лето")) + "</div>")],
-     "Туристы ищут тур, жильё и машину ещё до прилёта. Если сайт появится в июне, часть из них "
-     "уже выбрала других.\n\nПоиску нужно время, чтобы узнать новый сайт. Поэтому к лету "
-     "лучше готовиться сейчас.\n\nЧто сделать в первую очередь:\n— английскую версию;\n"
-     "— цены прямо в списке туров или машин;\n— отдельную страницу под каждый тур или услугу;\n"
-     "— кнопку WhatsApp, которая открывает нужный номер.\n\nРаботаете с туристами? Пришлите "
-     "адрес сайта в Direct, бесплатно напишу, что исправить до сезона.\n\n"
-     "#туризмкыргызстан #турыкыргызстан #бишкек"),
 
-    ("cena-v-spiske", [(COBALT,
-        '<h1 style="font-size:92px">«Цена по запросу»</h1><div class="fill end"><p>Клиент '
-        "сравнивает три сайта. На двух цена есть.</p><p>Третьему он не напишет.</p></div>")],
-     "«Цена по запросу» кажется удобной: можно посчитать под каждого.\n\n"
-     "Но клиент открывает сразу несколько сайтов. Проще написать туда, где сумма уже видна.\n\n"
-     "Если точной цены нет, напишите:\n— «от 5 000 сом»;\n"
-     "— пример: «такой заказ стоил 12 000 сом»;\n— от чего зависит сумма.\n\n"
-     "И поставьте цену в список услуг, а не только внутрь страницы.\n\n"
-     "А у вас на сайте цены есть?\n\n#маркетингбишкек #бизнесбишкек #сайтдлябизнеса"),
+def cena() -> list[str]:
+    def shop(x: float, y: float, rot: float, extra: str) -> str:
+        return g(window(420, 480, body=poly(TEAL[1], (36, 100), (384, 100), (384, 260), (36, 260)) + poly(TEAL[0], (36, 100), (384, 100), (36, 220)) + lines(38, 300, [300, 220])) + extra, x, y, 1, rot)
+    art = (shop(50, 640, -6, g(tag("5 000", size=64), 30, 92, 0.9, -5)) + shop(620, 594, 6, g(tag("4 500", size=64), 34, 92, 0.9, 5))
+           + g(window(420, 480, ("#a9b7c5", "#93a3b3", "#7a8b9c"), PLUM[2], lines(38, 320, [300, 220], "#7a8b9c") + g(lock(), 120, 90, 1)), 330, 900, 1, 0)
+           + trail("M800 1300 C 900 1310, 960 1270, 948 1210", WHITE) + plane(936, 1150, 1.5, -104, True))
+    return [slide(PLUM[1], "«Цена по запросу»", "Клиент открыл три сайта. На двух цена есть. Куда он напишет?", art, True, 80)]
 
-    ("seo-razovo", [(SNOW,
-        f'<h1>SEO без абонентки</h1><p>20 000 сом один раз, 7–10 дней.</p>'
-        f'<div class="fill end" style="--dot:{COBALT}">' + bullets(
-            "Исправляю ошибки, а не только присылаю отчёт",
-            "До 30 запросов, по которым вас ищут",
-            "Заголовки и тексты до 10 главных страниц",
-            "Карточки в Google Картах и 2ГИС",
-            "Через месяц — цифры до и после") + "</div>")],
-     "Не всем нужно SEO с оплатой каждый месяц. Часто хватает один раз навести порядок.\n\n"
-     "За 20 000 сом (сайт до 20 страниц):\n— нахожу и исправляю ошибки;\n"
-     "— подбираю до 30 запросов;\n— переписываю заголовки и тексты до 10 главных страниц;\n"
-     "— подключаю Google Search Console и Яндекс Вебмастер на ваш аккаунт;\n"
-     "— настраиваю карточки в Google Картах и 2ГИС.\n\nЧерез месяц сравниваем цифры до и после.\n\n"
-     "Место в выдаче не гарантирую: это решает Google. Если увижу, что SEO вам не поможет, "
-     "скажу до оплаты." + LINK + "\n\n#seoбишкек #продвижениесайтов #бишкек"),
 
-    ("besplatnyj-razbor", [(SIGNAL,
-        '<h1 style="font-size:92px">Разберу ваш сайт бесплатно</h1><div class="fill end" '
-        f'style="--dot:{INK}">' + bullets(
-            "Пришлите адрес в Direct", "Посмотрю, как его видят клиент и Google",
-            "Отвечу списком: что исправить и в каком порядке") + "</div>")],
-     "Пришлите адрес сайта в Direct, и я напишу, что бы исправил.\n\n"
-     "Проверю:\n— работают ли телефон, WhatsApp и форма;\n— понятны ли цены;\n"
-     "— удобно ли с телефона;\n— находит ли вас Google.\n\n"
-     "Отвечу списком прямо в чате, без созвона. Исправить можно самим или поручить мне.\n\n"
-     "Я Адиль, делаю сайты, SEO, рекламу в Google и ботов в Бишкеке.\n\n"
-     "#аудитсайта #сайтбишкек #бишкек"),
-]
+def seo() -> list[str]:
+    inner = poly(SHEET[1], (600, 0), (600, 600), (0, 600)) + bars(128, 455, 62, [70, 110, 170, 250], [DEEP, TEAL, SUN, CORAL])
+    art = (trail("M-20 1240 C 120 1260, 240 1130, 420 1000 S 640 760, 760 700") + g(magnifier(inner), 170, 560, 1.12)
+           + plane(1000, 560, 2.1, -34) + trail("M800 690 C 850 660, 880 640, 900 625"))
+    return [slide(PAPER, "SEO без абонентки", "20 000 сом один раз. Готово за 7–10 дней", art, h=82)]
+
+
+def razbor() -> list[str]:
+    art = (trail("M700 860 C 760 790, 800 730, 870 690") + g(envelope(g(checklist(4), 100, -330, 1)), 120, 900, 1, 0)
+           + poly(SUN[2], (0, 1350), (120, 1330), (880, 1330), (1080, 1350)) + plane(1010, 620, 1.9, -30))
+    return [slide(SUN[1], "Разберу ваш сайт бесплатно", "Пришлите адрес в Direct, отвечу списком правок", art)]
+
+
+# id → рисунки. None: пост уже вышел, его картинку не трогаем.
+POSTS = {
+    "onlinepatent-rost": None,
+    "ceny": ceny,
+    "proverka-sajta": proverka,
+    "muzstore-seo": muzstore,
+    "reklama-ili-seo": reklama,
+    "sajt-k-letu": leto,
+    "cena-v-spiske": cena,
+    "seo-razovo": seo,
+    "besplatnyj-razbor": razbor,
+}
+
+
+def gallery(feed: list[dict]) -> None:
+    """Обновляет в README всё, что ниже отметки «Все посты»."""
+    readme = ROOT / "README.md"
+    head = readme.read_text(encoding="utf-8").split("## Все посты")[0]
+    out = [head + "## Все посты\n\nПо порядку выхода. Что уже опубликовано, подскажет бот: `/queue`.\n"]
+    for n, post in enumerate(feed, 1):
+        width = 420 if len(post["images"]) == 1 else 260
+        images = " ".join(f'<img src="{name}" width="{width}">' for name in post["images"])
+        quote = "\n".join(f"> {line}  " if line else ">" for line in post["caption"].replace("#", "\\#").split("\n"))
+        out.append(f"### {n}. {post['caption'].splitlines()[0]}\n\n{images}\n\n{quote}\n")
+    readme.write_text("\n".join(out), encoding="utf-8")
 
 
 def main() -> None:
+    captions = json.loads((ROOT / "captions.json").read_text(encoding="utf-8"))
     feed = []
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1080, "height": 1350})
-        temporary = OUT / "_.html"
-        for post_id, slides, caption in POSTS:
-            names = []
-            for n, (background, body) in enumerate(slides, 1):
-                color = "#fff" if background in (INK, COBALT) else INK
-                swipe = "Листайте" if len(slides) > 1 and n == 1 else "weistudio.dev"
-                temporary.write_text(
-                    f'<meta charset="utf-8"><style>{CSS}</style><body style="background:'
-                    f'{background};color:{color}">{body}<footer><b></b>Wei Studio<i>{swipe}</i>'
-                    "</footer>", encoding="utf-8")
+        temporary = ROOT / "_.html"
+        for post_id, draw in POSTS.items():
+            caption = captions[post_id]
+            assert len(caption) <= 2200 and len(re.findall(r"#\w", caption)) <= 30
+            slides = draw() if draw else []
+            for n, html in enumerate(slides, 1):
+                temporary.write_text(f'<!doctype html><meta charset="utf-8"><style>{CSS}</style>{html}', encoding="utf-8")
                 page.goto(temporary.as_uri())
                 page.evaluate("document.fonts.ready")
-                over = page.evaluate("""() => [...document.querySelectorAll('h1,p,.big,.row,li,.two>div,footer')]
-                    .filter(e => {const r=e.getBoundingClientRect(); return r.right>1000||r.bottom>1275||r.top<80||e.scrollWidth>e.clientWidth+2})
-                    .map(e => e.className+e.innerText.slice(0,40))""")
-                if over:
-                    print("НЕ ПОМЕСТИЛОСЬ", post_id, n, over)
-                name = f"{post_id}-{n}.jpg"
-                page.screenshot(path=OUT / name, type="jpeg", quality=92)
-                names.append(name)
-            assert len(caption) <= 2200 and len(re.findall(r"#\w", caption)) <= 30
-            feed.append({"id": post_id, "images": names, "caption": caption})
-        temporary.unlink()
+                page.screenshot(path=ROOT / f"{post_id}-{n}.jpg", type="jpeg", quality=92)
+            images = [f"{post_id}-{n}.jpg" for n in range(1, max(len(slides), 1) + 1)]
+            feed.append({"id": post_id, "images": images, "caption": caption})
+        temporary.unlink(missing_ok=True)
         browser.close()
-    (OUT / "posts.json").write_text(
-        json.dumps(feed, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    (ROOT / "posts.json").write_text(json.dumps(feed, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    gallery(feed)
 
 
 if __name__ == "__main__":
