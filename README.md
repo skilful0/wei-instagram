@@ -1,6 +1,6 @@
 # Посты Wei Studio для Instagram
 
-Отсюда бот берёт посты для [@wei.outsourcing](https://www.instagram.com/wei.outsourcing/).
+Отсюда бот берёт посты для [@weistudio.dev](https://www.instagram.com/weistudio.dev/).
 Репозиторий публичный, потому что картинку скачивает сам Instagram. Ключи и пароли сюда не класть.
 
 - `captions.json` — подписи к постам.
