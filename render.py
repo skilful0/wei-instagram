@@ -1,7 +1,7 @@
-"""Картинки, posts.json и галерея в README: python3 render.py
+"""Картинки, feed.json и галерея в README: python3 render.py
 
 id вышедшего поста не менять: по нему бот помнит, что уже опубликовано.
-Новые посты добавлять в конец POSTS, подписи — в captions.json.
+Новые посты добавлять после вышедших, подписи — в captions.json.
 """
 
 import json
@@ -165,8 +165,55 @@ def rost() -> list[str]:
                   art + plane(850, 566, 1.9, -52))]
 
 
+def podgotovka() -> list[str]:
+    rows = (("3–5 услуг, с которых начать", TEAL), ("Цены, хотя бы «от»", CORAL), ("Фото: ваши, не из интернета", SUN),
+            ("Частые вопросы клиентов", DEEP), ("Сайты, которые нравятся", PLUM))
+    sheet = (poly(SHEET[0], (0, 0), (760, 0), (840, 80), (840, 720), (0, 720)) + poly(SHEET[1], (840, 230), (840, 720), (260, 720))
+             + poly(SHEET[2], (760, 0), (760, 80), (840, 80)))
+    for i, (name, tone) in enumerate(rows):
+        y = 76 + i * 124
+        sheet += (poly(tone[1], (52, y), (122, y), (122, y + 70), (52, y + 70)) + poly(tone[0], (52, y), (122, y), (52, y + 70))
+                  + f'<path d="M69 {y + 36}l15 15 25-30" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>'
+                  + text(158, y + 49, name, 40, INK, font="O", weight=600))
+    art = (g(sheet, 130, 560, 1, -3) + trail("M-20 1310 C 200 1330, 520 1345, 760 1300 S 930 1290, 960 1262", INK)
+           + plane(1030, 1200, 1.5, -42, wing=WHITE))
+    return [slide(SUN[1], "Заказываете сайт? Приготовьте это", "Тогда он выйдет быстрее и не зависнет на полпути", art, h=72)]
+
+
+def botrutina() -> list[str]:
+    def say(x: float, y: float, w: float, label: str, tone: str, ink: str) -> str:
+        return f'<rect x="{x}" y="{y}" width="{w}" height="62" rx="20" fill="{tone}"/>' + text(x + 20, y + 40, label, 25, ink, font="O", weight=600)
+    chat = (poly(TEAL[1], (0, 0), (372, 0), (372, 110), (0, 110)) + text(186, 94, "Бот", 30, WHITE, "middle")
+            + say(116, 140, 226, "Сколько стоит?", TEAL[0], INK) + say(34, 218, 200, "От 1 500 сом", WHITE, INK)
+            + say(88, 296, 254, "Запишите на 15:00", TEAL[0], INK) + say(34, 374, 142, "Готово", WHITE, INK)
+            + say(162, 452, 180, "Где заказ?", TEAL[0], INK) + say(34, 530, 236, "Уже у курьера", WHITE, INK))
+    chat = poly("#dfe7ee", (0, 0), (372, 0), (372, 710), (0, 710)) + chat
+    art = (trail("M-20 760 C 60 660, 170 660, 300 740", WHITE) + g(phone(chat), 350, 520, 1.16, 5)
+           + g(stopwatch(), -40, 930, 0.6, -8) + trail("M810 1060 C 900 1090, 960 1010, 966 920", WHITE) + plane(980, 800, 2.1, -72, True))
+    return [slide(DEEP[1], "Что бот делает вместо вас", "Отвечает, записывает и сообщает статус, даже ночью", art, True, 76)]
+
+
+def karta() -> list[str]:
+    def pin(x: float, y: float, s: float, tone: tuple) -> str:
+        return g(poly(tone[1], (-110, -250), (0, -310), (110, -250), (120, -140), (0, 0), (-120, -140)) + poly(tone[0], (-110, -250), (0, -310), (0, 0), (-120, -140))
+                 + poly(tone[2], (120, -140), (0, 0), (0, -100)) + f'<circle cx="0" cy="-185" r="48" fill="#fff"/>', x, y, s)
+    def road(d: str, w: int) -> str:
+        return f'<path d="{d}" fill="none" stroke="#fff" stroke-width="{w}" stroke-linejoin="round"/>'
+    def label(x: float, y: float, name: str) -> str:
+        return f'<rect x="{x - 96}" y="{y}" width="192" height="60" rx="30" fill="{INK}"/>' + text(x, y + 41, name, 32, WHITE, "middle", "O", 600)
+    base = (poly("#cfe3df", (60, 700), (380, 620), (380, 1230), (60, 1310)) + poly("#dcebe6", (380, 620), (700, 700), (700, 1310), (380, 1230))
+            + poly("#c3dbd6", (700, 700), (1020, 620), (1020, 1230), (700, 1310))
+            + poly(TEAL[0], (420, 1010), (640, 1060), (640, 1230), (420, 1180)) + poly(SUN[0], (760, 760), (930, 718), (930, 850), (760, 892))
+            + road("M60 960L380 880L700 960L1020 880", 30) + road("M220 660L220 1270", 20) + road("M850 663L850 1272", 20))
+    art = (base + pin(300, 905, 1.0, CORAL) + pin(800, 1130, 0.9, DEEP)
+           + label(300, 945, "в картах") + label(800, 1165, "на сайте")
+           + trail("M360 830 C 420 740, 500 700, 560 730") + plane(652, 800, 1.6, 40))
+    return [slide(PAPER, "Один адрес или два разных?", "Проверьте, что пишут о вас карты, сайт и Booking", art, h=74)]
+
+
 # id → рисунки, в порядке выхода. В профиле последний пост стоит первым.
 # None: пост уже вышел, его картинку не трогаем.
+# Строка вместо функции — готовый ролик: рядом лежат <имя>.mp4 и обложка <имя>.jpg.
 POSTS = {
     "cena-v-spiske": cena,
     "reklama-ili-seo": reklama,
@@ -174,6 +221,12 @@ POSTS = {
     "sajt-k-letu": leto,
     "muzstore-seo": muzstore,
     "proverka-sajta": proverka,
+    "reel-lalawatch": "reel-lalawatch",
+    "chto-podgotovit": podgotovka,
+    "reel-noutbuk": "reel-noutbuk",
+    "bot-vmesto-vas": botrutina,
+    "odin-adres": karta,
+    "reel-cargo": "reel-cargo",
     "ceny": ceny,
     "onlinepatent-rost-2": rost,
     "besplatnyj-razbor": razbor,
@@ -189,6 +242,8 @@ def gallery(feed: list[dict]) -> None:
         width = 420 if len(post["images"]) == 1 else 260
         images = " ".join(f'<img src="{name}" width="{width}">' for name in post["images"])
         quote = "\n".join(f"> {line}  " if line else ">" for line in post["caption"].replace("#", "\\#").split("\n"))
+        if "video" in post:
+            images += f"\n\n[▶ Ролик]({post['video']})"
         out.append(f"### {n}. {post['caption'].splitlines()[0]}\n\n{images}\n\n{quote}\n")
     readme.write_text("\n".join(out), encoding="utf-8")
 
@@ -203,7 +258,10 @@ def main() -> None:
         for post_id, draw in POSTS.items():
             caption = captions[post_id]
             assert len(caption) <= 2200 and len(re.findall(r"#\w", caption)) <= 30
-            slides = draw() if draw else []
+            if isinstance(draw, str):
+                feed.append({"id": post_id, "images": [f"{draw}.jpg"], "video": f"{draw}.mp4", "caption": caption})
+                continue
+            slides = draw()
             for n, html in enumerate(slides, 1):
                 temporary.write_text(f'<!doctype html><meta charset="utf-8"><style>{CSS}</style>{html}', encoding="utf-8")
                 page.goto(temporary.as_uri())
@@ -213,7 +271,9 @@ def main() -> None:
             feed.append({"id": post_id, "images": images, "caption": caption})
         temporary.unlink(missing_ok=True)
         browser.close()
-    (ROOT / "posts.json").write_text(json.dumps(feed, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    # feed.json читает бот. posts.json — то же без роликов, для старой версии бота: она приняла бы ролик за фото.
+    for name, items in (("feed.json", feed), ("posts.json", [p for p in feed if "video" not in p])):
+        (ROOT / name).write_text(json.dumps(items, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     gallery(feed)
 
 
